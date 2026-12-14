@@ -98,6 +98,12 @@ button.opt:hover { border-color: var(--accent); } .opt strong { font-weight: 600
 .pic { margin: 8px 0 0; } .pic img { display: block; max-width: 100%; max-height: 32vh; width: auto; height: auto; border-radius: 12px; background: var(--surface); }
 .pic figcaption { font-size: 14px; line-height: 1.5; margin-top: 6px; } .pic figcaption a, .cr { color: var(--muted); text-underline-offset: 3px; } .cr { color: var(--text); }
 
+/* офіційні завдання */
+.off { gap: 14px; } .off p:not(.tag) { line-height: 1.6; } .off blockquote { margin: 0; border-left: 3px solid var(--accent); padding-left: 16px; line-height: 1.6; }
+.ti { display: block; width: 100%; height: auto; border-radius: 10px; background: #fff; } .ti + span { display: block; margin-top: 10px; } .opt em + .ti { margin-top: 8px; }
+.zoom { display: block; width: 100%; padding: 0; border: 0; background: none; border-radius: 10px; cursor: zoom-in; }
+.full { border: 0; padding: 12px; margin: 0; width: 100vw; height: 100vh; height: 100dvh; max-width: none; max-height: none; background: var(--bg); color: var(--muted); overflow: auto; } .full p { position: sticky; left: 0; padding: calc(4px + env(safe-area-inset-top)) 0 12px; } .full img { display: block; width: 210%; max-width: 1400px; background: #fff; }
+
 /* пробний тест */
 .opt.miss { border: 2px dashed var(--good); } .opt.miss em { color: var(--good); }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 10px; }
