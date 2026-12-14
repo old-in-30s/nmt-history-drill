@@ -4,6 +4,7 @@
   F.forEach(f => { BY[f.id] = f; });
   const GROUPS = D.groups.map(g => new Set(g));
 
+  const hasImg = f => !!(f.img && root.IMG && root.IMG[f.id]);
   const cap = s => s.replace(/^[«"(]*[а-яіїєґ]/, c => c.toUpperCase());
   const descOf = f => f.desc || f.text;
   const nameOf = f => f.label || f.name;
@@ -92,6 +93,14 @@
       const w = near(f, F, 3, r);
       return w && one(f, 'desc', 'Який опис правильний?', f.name, { t: cap(descOf(f)), note: 'Так, це ' + f.name }, w.map(x => ({ t: cap(descOf(x)), note: 'Це ' + x.name, id: x.id })), r);
     },
+    bio(f, r) {                             // упізнати за біографією (поле why)
+      const w = near(f, F, 3, r, x => !share(x.name, f.why));
+      return w && one(f, 'bio', 'Упізнай за біографією', f.why, { t: f.name, note: cap(f.text) }, w.map(x => ({ t: x.name, note: cap(x.text), id: x.id })), r);
+    },
+    face(f, r) {                            // портрет: програма вимагає впізнавати 54 особи
+      const w = near(f, F, 3, r, x => x.portrait) || near(f, F, 3, r);
+      return w && { ...one(f, 'face', 'Портрет', 'Хто це?', { t: f.name, note: cap(f.text) }, w.map(x => ({ t: x.name, note: cap(x.text), id: x.id })), r), img: f.id };
+    },
     custom(f, r) {
       const c = f.custom;
       return one(f, 'custom', c.label, c.prompt, { t: c.ok, note: cap(f.text) }, c.bad.map(b => ({ t: b[0], note: b[1] })), r);
@@ -118,6 +127,11 @@
       const w = shuffle(f.mon.bad, r).slice(0, 3).map(i => BY[i] ? { t: monTitle(BY[i]), note: cap(BY[i].text), id: i } : { t: cap(D.extra[i][0]), note: cap(D.extra[i][1]) });
       return one(f, 'what', f.mon.q ? 'Обери правильну книгу' : "Яку пам'ятку описано?", f.mon.q || cap(f.mon.d), { t: monTitle(f), note: cap(f.text) }, w, r);
     },
+    look(f, r) {                            // що на зображенні: варіанти того самого виду
+      const s = F.filter(x => x.kind === 'monument' && x.id !== f.id && x.vis === f.vis && x.name !== f.name && !grouped(f, x)).map(x => [Math.abs(x.theme - f.theme) + r() * 3, x]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+      const w = shuffle(s.slice(0, 6), r).slice(0, 3);
+      return w.length === 3 ? { ...one(f, 'look', "Пам'ятка", 'Що на зображенні?', { t: cap(f.name), note: cap(f.text) }, w.map(x => ({ t: cap(x.name), note: cap(x.text), id: x.id })), r), img: f.id } : null;
+    },
     whom(f, r) {
       const w = shuffle(f.mon.bad, r).slice(0, 3).map(i => ({ t: BY[i].name, note: cap(BY[i].text), id: i }));
       return one(f, 'whom', f.mon.q, f.mon.n, { t: BY[f.mon.whom].name, note: cap(f.text) }, w, r, f.when);
@@ -134,6 +148,33 @@
       const right = [f, ...w].sort((a, b) => a.iv[0] - b.iv[0]);
       let items = shuffle(right, r); if (items.every((x, i) => x === right[i])) items = items.reverse();
       return { type: 'seq', form: 'seq', id: f.id, label: 'Розстав події за часом', items: items.map(x => ({ id: x.id, t: cap(nameOf(x)), when: x.when })), right: right.map(x => x.id) };
+    },
+    /* три із семи: події певних років або пам'ятки одного місця */
+    three(f, r, known) {
+      let right, wrong, prompt, label = 'Обери три правильні відповіді';
+      const item = (x, t, note) => ({ id: x.id, t, note });
+      if (f.mon) {
+        const pool = known ? MONS.filter(known) : MONS, place = !!f.mon.p, key = x => place ? x.mon.p : x.mon.a;
+        const same = pool.filter(x => key(x) === key(f) && x.id !== f.id);
+        if (same.length < 2) return null;
+        right = [f, ...shuffle(same, r).slice(0, 2)];
+        wrong = pool.filter(x => key(x) && key(x) !== key(f) && right.every(y => place ? placeOk(y, x) : sameCraft(y, x))).map(x => [Math.abs(x.theme - f.theme) + r() * 8, x]).sort((a, b) => a[0] - b[0]).map(x => x[1]).slice(0, 4);
+        if (wrong.length < 4) return null;
+        prompt = place ? `Які три пам'ятки розташовані тут: ${key(f)}?` : `Які три роботи створив цей автор: ${key(f)}?`;
+        const t = x => `${x.mon.n} (${x.when})`, note = x => place ? cap(x.mon.p) : x.mon.a;
+        right = right.map(x => item(x, t(x), note(x))); wrong = wrong.map(x => item(x, t(x), note(x)));
+      } else {
+        const ok = x => x.iv[0] > 0 && !(x.no || []).includes('seq'), pool = DATES.filter(x => ok(x) && (!known || known(x))), i = pool.indexOf(f);
+        if (i < 0 || pool.length < 7) return null;
+        const k = Math.max(0, Math.min(pool.length - 3, i - Math.floor(r() * 3)));
+        right = pool.slice(k, k + 3);
+        const a = Math.floor(Math.min(...right.map(x => x.iv[0]))), b = Math.floor(Math.max(...right.map(x => x.iv[1])));
+        wrong = pool.filter(x => x.iv[1] < a || x.iv[0] >= b + 1).map(x => [Math.abs(RANK[x.id] - RANK[f.id]) + r() * 4, x]).sort((p, q) => p[0] - q[0]).map(x => x[1]).slice(0, 4);
+        if (wrong.length < 4 || [...right, ...wrong].some((x, n, l) => l.some((y, m) => m > n && (grouped(x, y) || nameOf(x) === nameOf(y))))) return null;
+        prompt = a === b ? `Які три події сталися ${a} року?` : `Які три події сталися в ${a}–${b} роках?`;
+        const g = x => item(x, cap(nameOf(x)), dateNote(x)); right = right.map(g); wrong = wrong.map(g);
+      }
+      return { type: 'three', form: 'three', id: f.id, label, prompt, right: right.map(x => x.id), options: shuffle([...right.map(x => ({ ...x, ok: true })), ...wrong], r) };
     },
     /* логічні пари: чотири до п'яти */
     pair(f, r, known) {
@@ -167,8 +208,8 @@
   function formsOf(f) {
     let l;
     if (f.custom) l = ['custom'];
-    else if (f.kind === 'date') l = ['when', 'event', 'seq', 'pair'];
-    else if (f.kind === 'person') l = ['who', 'desc', 'pair'];
+    else if (f.kind === 'date') l = ['when', 'event', 'seq', f.iv[0] > 0 && !(f.no || []).includes('seq') && 'three', 'pair'].filter(Boolean);
+    else if (f.kind === 'person') l = ['who', f.portrait && hasImg(f) && 'face', 'desc', f.bio && 'bio', 'pair'].filter(Boolean);
     else if (f.kind === 'term') l = ['term', 'def', 'pair'];
     else {
       const m = f.mon; l = [];
@@ -177,6 +218,9 @@
       if (m.a) l.push('author');
       if (m.whom) l.push('whom');
       if (m.epoch) l.push('epoch');
+      if (hasImg(f)) l.splice(1, 0, 'look');
+      const key = x => m.p ? x.mon && x.mon.p === m.p : x.mon && x.mon.a === m.a;
+      if ((m.p || m.a) && F.filter(key).length >= 3) l.push('three');
       if (m.g !== 'find' && (m.p || m.a)) l.push('pair');
     }
     return l.filter(x => !(f.no || []).includes(x));
@@ -184,11 +228,47 @@
   /* Наступне запитання про факт. turn - скільки разів його вже питали, known(x) - чи учень уже бачив факт x.
      Послідовність і пари складаємо лише з баченого: інакше учень вгадував би.
      Сюди ж пізніше додаються складені вручну завдання (D.tasks) і зображення. */
-  function make(f, turn, known, r) {
-    r = r || Math.random;
-    const l = formsOf(f);
+  function make(f, turn, known, simple) {   // simple: повернення після помилки, лише одна відповідь із чотирьох
+    const r = Math.random, l = formsOf(f).filter(x => !simple || !['seq', 'pair', 'three'].includes(x));
     for (let i = 0; i < l.length; i++) { const q = FORMS[l[(turn + i) % l.length]](f, r, known); if (q) return q; }
     return null;
   }
-  root.Q = { dot, BY, FORMS, DATES, formsOf, make, cap, nameOf, descOf, compatible, share, apart, shuffle };
+  /* Пробний тест за будовою НМТ: 20 + 4 + 3 + 3 завдання, 54 бали. Складений із фактів тренажера, не офіційний. */
+  function exam(r) {
+    const used = new Set(), per = {}, out = [];
+    const take = (pool, form, k) => {       // факт із теми, яка досі траплялася найрідше
+      const l = shuffle(pool.filter(f => !used.has(f.id)), r).sort((a, b) => (per[a.theme] || 0) - (per[b.theme] || 0));
+      for (const f of l) {
+        const fr = typeof form === 'function' ? form(f) : form; if (!formsOf(f).includes(fr)) continue;
+        const q = FORMS[fr](f, r); if (!q) continue;
+        const ids = q.type === 'seq' ? q.right : q.type === 'three' ? q.options.map(x => x.id) : q.type === 'pairs' ? q.right.map(x => x.id) : [f.id];
+        if (q.type !== 'pairs' && ids.some(i => used.has(i))) continue;
+        ids.forEach(i => used.add(i)); per[f.theme] = (per[f.theme] || 0) + 1; return { ...q, part: k };
+      }
+      return null;
+    };
+    const kind = k => F.filter(f => f.kind === k), era = (a, b) => DATES.filter(f => f.theme >= a && f.theme <= b && f.iv[0] > 0);
+    const mix = (...l) => () => l[Math.floor(r() * l.length)], pics = F.some(hasImg);
+    const seq = [[3, 10], [11, 20], [21, 32]].map(e => take(era(...e), 'seq', 3)), three = [[3, 12], [13, 23], [24, 32]].map(e => take(era(...e), 'three', 4));
+    const pairs = [take(DATES.filter(f => f.iv[0] > 0), 'pair', 2), take(kind('person'), 'pair', 2), take(kind('term'), 'pair', 2), take(MONS, 'pair', 2)];
+    const one = [];
+    const add = (n, pool, form) => { for (let i = 0; i < n; i++) one.push(take(pool, form, 1)); };
+    add(5, DATES, mix('when', 'event')); add(3, kind('person'), pics ? 'face' : 'who'); add(2, F.filter(f => f.bio), 'bio'); add(2, kind('person'), mix('who', 'desc'));
+    add(5, kind('term'), mix('term', 'def')); add(3, MONS, pics ? 'look' : f => formsOf(f)[0]);
+    out.push(...one.filter(Boolean).sort((a, b) => BY[a.id].theme - BY[b.id].theme), ...pairs, ...seq, ...three);
+    return out.filter(Boolean);
+  }
+  /* Бали за правилами НМТ 2026 */
+  function points(q, a) {
+    if (!a) return 0;
+    if (q.type === 'one') return a.pick != null && q.options[a.pick].ok ? 1 : 0;
+    if (q.type === 'pairs') return q.left.filter(x => a.pairs[x.id] === x.id).length;
+    if (q.type === 'three') return q.right.filter(i => a.set.includes(i)).length;
+    const ok = q.right.map((x, i) => a.order[i] === x);
+    return ok.every(Boolean) ? 3 : ok[0] && ok[3] ? 2 : ok[0] || ok[3] ? 1 : 0;
+  }
+  const worth = q => ({ one: 1, pairs: 4, seq: 3, three: 3 })[q.type];
+  const SCALE = [100, 105, 110, 115, 120, 125, 130, 132, 134, 136, 138, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 154, 156, 158, 160, 163, 166, 168, 169, 170, 172, 173, 175, 177, 179, 181, 183, 185, 188, 191, 194, 197, 200];
+  const scale = n => n < 9 ? null : SCALE[n - 9];   // 9 балів - 100, 54 - 200; менше 9 - не складено
+  root.Q = { exam, points, worth, scale, hasImg, dot, BY, FORMS, DATES, formsOf, make, cap, nameOf, descOf, compatible, share, apart, shuffle };
 })(typeof window === 'undefined' ? this : window);

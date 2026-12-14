@@ -16,7 +16,7 @@
   /* ---------- збереження ---------- */
   const KEY = 'nmt-progress';
   let canSave = true, live = null;          // live - поточне запитання на екрані
-  const blank = () => ({ v: 1, seen: false, p: {}, ses: null, done: {}, first: 0 });
+  const blank = () => ({ v: 1, seen: false, p: {}, ses: null, done: {}, first: 0, ex: null, exr: null, exams: [] });
   function load() {
     try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && s.v === 1 && s.p) return Object.assign(blank(), s); } catch (e) { /* зіпсований запис */ }
     return blank();
@@ -80,7 +80,7 @@
   screens.home = () => {
     const s = stat(F), pl = planNow(), open = unfinished(), nothing = !open && !pl.rep.length && !pl.fresh.length;
     const links = h('nav.links', { 'aria-label': 'Розділи' },
-      [['chrono', 'Моя хронологія', `${Q.DATES.length} дат`], ['map', 'Карта тем', `засвоєно ${s.learned} із ${s.all}`], ['settings', 'Налаштування', '']].map(l => btn('', [h('b', null, l[1]), h('span', null, l[2])], () => go(l[0]))));
+      [['chrono', 'Моя хронологія', `${Q.DATES.length} дат`], ['map', 'Карта тем', `засвоєно ${s.learned} із ${s.all}`], ['exam', 'Пробний НМТ', st.ex ? 'тест триває' : st.exams.length ? `найкращий: ${Math.max(...st.exams.map(x => x[1]))} із 54` : '30 завдань'], ['settings', 'Налаштування', '']].map(l => btn('', [h('b', null, l[1]), h('span', null, l[2])], () => go(l[0]))));
     const head = h('div.top', null, h('span.say', null, 'НМТ · історія України'));
     const warn = !canSave && h('p.note.warn', null, 'Цей браузер не зберігає прогрес. Відкрий тренажер у звичайному вікні, не в приватному.');
     if ((st.done[today()] && !open) || nothing) {
@@ -102,7 +102,7 @@
   }
   function nextItem() {
     const s = st.ses;
-    if (s.sec > S.SECONDS * 1.1) { s.q = s.q.slice(0, s.i).concat(s.q.slice(s.i).filter(x => x.k === 'again')); save(); }   // час вийшов: лишаємо тільки незакриті помилки
+    if (s.sec > S.SECONDS * 1.1) { s.q = s.q.slice(0, s.i).concat(s.q.slice(s.i).filter(x => x.k === 'again').slice(0, 5)); save(); }   // час вийшов: лишаємо до п'яти незакритих помилок
     if (s.i >= s.q.length) { live = null; st.done[today()] = 1; save(); return go('finish'); }
     const item = s.q[s.i], f = BY[item.id];
     live = { item, f, step: 'card', t: Date.now() };
@@ -111,9 +111,9 @@
   }
   function makeQuestion() {
     const p = st.p[live.f.id];
-    live.q = Q.make(live.f, p ? p.n : 0, x => started(x) || x.id === live.f.id);
+    live.q = Q.make(live.f, p ? p.n : 0, x => started(x) || x.id === live.f.id, live.item.k === 'again');
     live.step = live.q.type === 'one' ? 'recall' : live.q.type;
-    live.order = []; live.pairs = {}; live.at = 0;
+    Object.assign(live, emptyAnswer());
   }
   // results: [[id, 'ok' | 'bad'], ...]; у послідовності й парах відповідь стосується кількох фактів
   function record(results) {
@@ -127,7 +127,7 @@
       before.push([id, st.p[id]]);
       st.p[id] = S.answer(st.p[id], kind, res, day);
       if (w) s.q = s.q.filter((x, i) => i < s.i || x.id !== id);
-      if (res === 'bad') { S.comeBack(s.q, s.i, id); if (!s.bad.includes(id)) s.bad.push(id); }
+      if (res === 'bad') { s.back = s.back || {}; s.back[id] = (s.back[id] || 0) + 1; if (s.back[id] <= 2) { S.comeBack(s.q, s.i, id); if (id === main) live.returns = true; } if (!s.bad.includes(id)) s.bad.push(id); }
     }
     live.before = before;
     if (live.good) s.ok++;
@@ -138,6 +138,52 @@
     live.before.forEach(([id, p]) => { st.p[id] = S.answer(p, 'rep', 'guess', today()); });
     st.ses.ok--; live.guess = true; save(); lesson(); 
   }
+  /* ---------- дошка відповідей і розбір: спільні для заняття і пробного тесту ---------- */
+  const MANY = { seq: 4, pairs: 4, three: 3 };            // скільки відповідей треба дати
+  const emptyAnswer = () => ({ pick: null, order: [], pairs: {}, at: 0, set: [] });
+  const filled = (q, a) => q.type === 'one' ? +(a.pick != null) : q.type === 'seq' ? a.order.length : q.type === 'three' ? a.set.length : Object.keys(a.pairs).length;
+  const credit = f => `Зображення: ${f.img[0] || 'автора не вказано'}, ${f.img[1] === 'Public domain' ? 'суспільне надбання' : f.img[1]}`;
+  function pic(f, alt, withCredit) {
+    const [w, ht, data] = window.IMG[f.id];
+    return h('figure.pic', null, h('img', { src: 'data:image/webp;base64,' + data, width: w, height: ht, alt: alt || 'Зображення до запитання' }), withCredit && h('figcaption', null, h('a', { href: f.img[2], target: '_blank', rel: 'noopener' }, credit(f))));
+  }
+  function heading(q, a, focus, withCredit) {
+    const head = (big, cls) => h('div.ask' + (cls || ''), null, h('p.tag', null, q.type === 'seq' ? 'Послідовність' : q.label), big);
+    const t = x => focus ? title(x) : h('h1', null, x);
+    if (q.type === 'seq') return head(t(q.label));
+    if (q.type === 'pairs') return [head([]), h('div.ask' + (BY[q.id].kind === 'date' ? '.date' : ''), null, t(q.left[a.at].t))];
+    const img = q.img && (Q.hasImg(BY[q.img]) ? pic(BY[q.img], null, withCredit) : h('p.note.warn', null, 'Зображення завантажується. Якщо воно не з\'являється, перевір інтернет.'));
+    return head([t(q.prompt), q.sub && h('p.sub', null, cap(q.sub)), img], q.form === 'event' ? '.date' : q.prompt.length > 70 ? '.long' : '');
+  }
+  function board(q, a, again) {             // а - відповідь учня, again - перемалювати екран
+    if (q.type === 'one') return [say('Торкнись правильного варіанта.'), h('div.options', null, q.options.map((o, i) => btn('opt' + (a.pick === i ? '.picked' : ''), o.t, () => { a.pick = i; again(); }, { 'aria-pressed': String(a.pick === i) })))];
+    const row = (on, mark, text, click) => btn('opt.row' + (on ? '.picked' : ''), [h('span.num', null, mark), h('span', null, text)], () => { click(); again(); }, { 'aria-pressed': String(on) });
+    if (q.type === 'seq') return [say('Торкайся подій від найдавнішої до найновішої.'), h('div.options', null, q.items.map(x => { const k = a.order.indexOf(x.id); return row(k >= 0, k >= 0 ? String(k + 1) : '', x.t, () => { if (k >= 0) a.order.splice(k); else a.order.push(x.id); }); }))];
+    if (q.type === 'three') return [say('Торкнись трьох відповідей. Щоб зняти вибір, торкнись ще раз.'), h('div.options', null, q.options.map(x => { const on = a.set.includes(x.id); return row(on, on ? '✓' : '', x.t, () => { if (on) a.set = a.set.filter(i => i !== x.id); else if (a.set.length < 3) a.set.push(x.id); }); }))];
+    const m = a.pairs, done = q.left.every(x => m[x.id]), cur = q.left[a.at];
+    return [h('div.slots', { role: 'group', 'aria-label': 'Пари' }, q.left.map((x, i) => btn((m[x.id] ? 'set' : 'un') + (i === a.at ? '.now' : ''), i + 1 + (m[x.id] ? ' ✓' : ''), () => { a.at = i; again(); }, { 'aria-label': `Пара ${i + 1}: ${x.t}` }))),
+      say(done ? 'Усі пари складено. Перевір або зміни.' : 'Торкнись того, що сюди підходить. Один варіант зайвий.'),
+      h('div.options', null, q.right.map(x => { const k = q.left.findIndex(l => m[l.id] === x.id); return row(k >= 0, k >= 0 ? String(k + 1) : '', x.t, () => { for (const i in m) if (m[i] === x.id) delete m[i]; m[cur.id] = x.id; const free = q.left.findIndex(l => !m[l.id]); if (free >= 0) a.at = free; }); }))];
+  }
+  function results(q, a) {                  // [[факт, 'ok' | 'bad'], ...]
+    if (q.type === 'one') return [[q.id, a.pick != null && q.options[a.pick].ok ? 'ok' : 'bad']];
+    if (q.type === 'seq') return q.right.map((id, i) => [id, a.order[i] === id ? 'ok' : 'bad']);
+    if (q.type === 'three') return q.options.filter(x => x.ok || a.set.includes(x.id)).map(x => [x.id, x.ok && a.set.includes(x.id) ? 'ok' : 'bad']);
+    return q.left.map(x => [x.id, a.pairs[x.id] === x.id ? 'ok' : 'bad']);
+  }
+  function review(q, a) {
+    if (q.type === 'one') return [heading(q, a, false, true), h('div.options', null, q.options.map((o, i) => { const mine = i === a.pick; return h('div.opt' + (o.ok ? '.good' : mine ? '.bad' : ''), null, (o.ok || mine) && h('em', null, o.ok ? '✓ Правильна відповідь' : '✗ Твоя відповідь'), h('strong', null, o.t), h('small', null, o.note)); }))];
+    if (q.type === 'three') return [heading(q, a), h('div.options', null, q.options.map(o => { const mine = a.set.includes(o.id); return h('div.opt' + (o.ok ? mine ? '.good' : '.miss' : mine ? '.bad' : ''), null, (o.ok || mine) && h('em', null, o.ok ? mine ? '✓ Правильно' : '✓ Правильна, але не обрана' : '✗ Твоя відповідь'), h('strong', null, o.t), h('small', null, o.note)); }))];
+    if (q.type === 'seq') return [h('p.tag', null, 'Правильний порядок'), h('div.options', null, q.right.map((id, i) => {
+      const at = a.order.indexOf(id), ok = at === i, x = BY[id];
+      return h('div.opt.row.' + (ok ? 'good' : 'bad'), null, h('span.num', null, String(i + 1)), h('div', null, h('span.yr', null, cap(x.when)), h('strong', null, cap(Q.nameOf(x))), !ok && h('em', null, at < 0 ? '✗ Місце не обрано' : `✗ У твоїй відповіді: місце ${at + 1}`), h('small', null, cap(x.text))));
+    }))];
+    const extra = q.right.find(x => x.id === q.extra), find = id => (q.right.find(x => x.id === id) || {}).t;
+    return [h('p.tag', null, 'Правильні пари'), h('div.options', null, q.left.map(l => {
+      const ok = a.pairs[l.id] === l.id;
+      return h('div.opt.' + (ok ? 'good' : 'bad'), null, h('strong', null, l.t), find(l.id), !ok && h('small', null, '✗ Твоя відповідь: ' + (find(a.pairs[l.id]) || 'немає')));
+    }), h('div.opt', null, h('em', null, 'Зайвий варіант'), h('strong', null, extra.t), h('small', null, 'Насправді це: ' + extra.name)))];
+  }
   const source = f => h('p.src', null, f.url && /Вікіпедія/.test(f.src) ? ['Джерело: ', h('a', { href: f.url, target: '_blank', rel: 'noopener' }, f.src)] : 'Підручник: ' + f.src);
 
   function lesson(stay) {
@@ -145,48 +191,25 @@
     const s = st.ses, { f, q, step } = live, answered = step === 'result';
     const top = [h('div.top', null, btn('back', '← Вийти', () => { live = null; go('home'); }), h('span.count', null, `${answered ? s.i : s.i + 1} із ${s.q.length}`)), h('div.bar', null, h('i', { style: `width:${s.i / s.q.length * 100}%` }))];
     if (step === 'card') return show(top, [say("Прочитай і запам'ятай."), h('article.card', null,
-      h('p.tag', null, `Новий факт · тема ${f.theme}`), f.when && h('p.when', null, cap(f.when)), title(cap(f.name)), h('p', null, cap(f.text)),
+      h('p.tag', null, `Новий факт · тема ${f.theme}`), f.when && h('p.when', null, cap(f.when)), title(cap(f.name)), Q.hasImg(f) && pic(f, cap(f.name), true), h('p', null, cap(f.text)),
       f.why && [h('hr'), h('h2', null, 'Чому це важливо'), h('p', null, f.why)], source(f))],
       btn('main', 'Готово, запитуй', () => { makeQuestion(); lesson(); }));
 
-    const askBox = focus => h('div.ask' + (q.form === 'event' ? '.date' : q.prompt.length > 70 ? '.long' : ''), null, h('p.tag', null, q.label), focus ? title(q.prompt) : h('h1', null, q.prompt), q.sub && h('p.sub', null, cap(q.sub)));
+    const askBox = focus => heading(q, live, focus);
     if (step === 'recall') return show(top, [askBox(true), say('Спробуй згадати відповідь без підказок.')], btn('main', 'Показати варіанти', () => { live.step = 'choose'; lesson(); }));
-    if (step === 'choose') return show(top, [askBox(true), say('Торкнись правильного варіанта.'), h('div.options', null, q.options.map(o => btn('opt', o.t, () => { live.pick = o; record([[f.id, o.ok ? 'ok' : 'bad']]); lesson(); })))]);
+    if (step === 'choose') return show(top, [askBox(true), say('Торкнись правильного варіанта.'), h('div.options', null, q.options.map(o => btn('opt', o.t, () => { live.pick = q.options.indexOf(o); record([[f.id, o.ok ? 'ok' : 'bad']]); lesson(); })))]);
 
-    const check = r => { r.sort((a, b) => (b[0] === f.id) - (a[0] === f.id)); record(r); lesson(); };
-    if (step === 'seq') {
-      const o = live.order;
-      return show(top, [h('div.ask', null, h('p.tag', null, 'Послідовність'), title(q.label)), say('Торкайся подій від найдавнішої до найновішої.'),
-        h('div.options', null, q.items.map(x => { const k = o.indexOf(x.id); return btn('opt.row' + (k >= 0 ? '.picked' : ''), [h('span.num', null, k >= 0 ? String(k + 1) : ''), h('span', null, x.t)], () => { if (k >= 0) o.splice(k); else o.push(x.id); lesson(true); }, { 'aria-pressed': String(k >= 0) }); }))],
-        btn('main', o.length < 4 ? `Обрано ${o.length} із 4` : 'Перевірити', () => check(q.right.map((id, i) => [id, o[i] === id ? 'ok' : 'bad'])), { disabled: o.length < 4 }), stay);
-    }
-    if (step === 'pairs') {
-      const m = live.pairs, cur = q.left[live.at], done = q.left.every(x => m[x.id]);
-      const set = id => { for (const k in m) if (m[k] === id) delete m[k]; m[cur.id] = id; const free = q.left.findIndex(x => !m[x.id]); if (free >= 0) live.at = free; lesson(true); };
-      return show(top, [h('div.ask' + (f.kind === 'date' ? '.date' : ''), null, h('p.tag', null, q.label),
-        h('div.slots', { role: 'group', 'aria-label': 'Пари' }, q.left.map((x, i) => btn((m[x.id] ? 'set' : 'un') + (i === live.at ? '.now' : ''), i + 1 + (m[x.id] ? ' ✓' : ''), () => { live.at = i; lesson(true); }, { 'aria-label': `Пара ${i + 1}: ${x.t}` }))), title(cur.t)),
-        say(done ? 'Усі пари складено. Перевір або зміни.' : 'Торкнись того, що сюди підходить. Один варіант зайвий.'),
-        h('div.options', null, q.right.map(x => { const k = q.left.findIndex(l => m[l.id] === x.id); return btn('opt.row' + (k >= 0 ? '.picked' : ''), [h('span.num', null, k >= 0 ? String(k + 1) : ''), h('span', null, x.t)], () => set(x.id), { 'aria-pressed': String(k >= 0) }); }))],
-        btn('main', done ? 'Перевірити' : `Складено ${Object.keys(m).length} із 4`, () => check(q.left.map(x => [x.id, m[x.id] === x.id ? 'ok' : 'bad'])), { disabled: !done }), stay);
+    const check = () => { const rs = results(q, live); rs.sort((a, b) => (b[0] === f.id) - (a[0] === f.id)); record(rs); lesson(); };
+    if (MANY[step]) {
+      const n = filled(q, live), need = MANY[step];
+      return show(top, [heading(q, live, true), board(q, live, () => lesson(true))], btn('main', n < need ? `${step === 'pairs' ? 'Складено' : 'Обрано'} ${n} із ${need}` : 'Перевірити', check, { disabled: n < need }), stay);
     }
 
     /* відповідь */
     const good = live.good;
     const verdict = h('p.verdict.' + (live.guess ? 'warn' : good ? 'good' : 'bad'), { tabIndex: -1, role: 'status' }, live.guess ? 'Не зараховано: запитаю завтра' : good ? 'Правильно' : 'Поки що неправильно');
-    let body;
-    if (q.type === 'one') body = [askBox(), h('div.options', null, q.options.map(o => h('div.opt' + (o.ok ? '.good' : o === live.pick ? '.bad' : ''), null, (o.ok || o === live.pick) && h('em', null, o.ok ? '✓ Правильна відповідь' : '✗ Твоя відповідь'), h('strong', null, o.t), h('small', null, o.note))))];
-    else if (q.type === 'seq') body = [h('p.tag', null, 'Правильний порядок'), h('div.options', null, q.right.map((id, i) => {
-      const ok = live.order[i] === id, x = BY[id];
-      return h('div.opt.row.' + (ok ? 'good' : 'bad'), null, h('span.num', null, String(i + 1)), h('div', null, h('span.yr', null, cap(x.when)), h('strong', null, cap(Q.nameOf(x))), !ok && h('em', null, `✗ У твоїй відповіді: місце ${live.order.indexOf(id) + 1}`), h('small', null, cap(x.text))));
-    }))];
-    else {
-      const extra = q.right.find(x => x.id === q.extra);
-      body = [h('p.tag', null, 'Правильні пари'), h('div.options', null, q.left.map(l => {
-        const ok = live.pairs[l.id] === l.id, find = id => q.right.find(x => x.id === id).t;
-        return h('div.opt.' + (ok ? 'good' : 'bad'), null, h('strong', null, l.t), find(l.id), !ok && h('small', null, '✗ Твоя відповідь: ' + find(live.pairs[l.id])));
-      }), h('div.opt', null, h('em', null, 'Зайвий варіант'), h('strong', null, extra.t), h('small', null, 'Насправді це: ' + extra.name)))];
-    }
-    show(top, [verdict, !good && say('Запитаю про це ще раз сьогодні й завтра.'), body, f.why && h('section.block', null, h('h2', null, 'Чому це важливо'), h('p', null, f.why)), source(f),
+    const body = review(q, live, f);
+    show(top, [verdict, !good && say(live.returns ? 'Запитаю про це ще раз сьогодні й завтра.' : 'Запитаю про це ще раз завтра.'), body, f.why && h('section.block', null, h('h2', null, 'Чому це важливо'), h('p', null, f.why)), source(f),
       btn('quiet', 'Повідомити про помилку', () => { reportOn = f; reportQ = q; go('report'); })],
       [btn('main', 'Далі', nextItem), good && !live.guess && live.item.k !== 'again' && btn('quiet', 'Насправді це було навмання', guessed)], stay);
   }
@@ -201,6 +224,60 @@
       bad.length > 0 && h('section', null, h('h2', null, 'Завтра повторимо помилки'), h('ul.plain', null, bad.map(f => h('li', null, (f.when ? Q.dot(f.when) : '') + cap(f.name)))))],
       btn('main', 'На головну', () => go('home')));
   };
+
+  /* ---------- пробний НМТ ---------- */
+  const PARTS = ['', 'одна відповідь', 'логічні пари', 'послідовність', 'три із семи'];
+  let tick = 0, look1 = 0;                   // look1 - яке завдання розбираємо після тесту
+  const clock = () => { const s = Math.max(0, Math.round((st.ex.end - Date.now()) / 1000)); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+  function examTop(left, text) {
+    const t = h('span.count', { role: 'timer' }, clock());
+    clearInterval(tick); tick = setInterval(() => { if (!t.isConnected || !st.ex) return clearInterval(tick); if (Date.now() >= st.ex.end) return endExam(); t.textContent = clock(); }, 500);
+    return h('div.top', null, left, h('span.say', null, text), t);
+  }
+  const fmt = (n, a, b, c) => `${n} ${word(n, a, b, c)}`;
+  screens.exam = stay => {
+    if (st.ex && Date.now() >= st.ex.end) return endExam();
+    if (!st.ex) return show(backTo('home'), [title('Пробний НМТ'), say('Знайди спокійну годину і тисни «Почати тест».'),
+      h('ul.plain', null, ['30 завдань, 60 хвилин, найбільше 54 бали.', 'Підказок немає, розбір буде після завершення.', 'Завдання можна пропускати й повертатися до них.', 'Це не офіційний тест: завдання складено з фактів тренажера за будовою НМТ 2026 року.'].map(x => h('li', null, x))),
+      st.exams.length > 0 && h('section', null, h('h2', null, 'Твої результати'), h('ul.plain', null, st.exams.slice(-5).reverse().map(x => h('li', null, `${dayName(x[0]) === 'сьогодні' ? 'Сьогодні' : new Date(x[0] * 864e5).getUTCDate() + ' ' + MON[new Date(x[0] * 864e5).getUTCMonth()]}: ${x[1]} із 54, ${Q.scale(x[1]) ? Q.scale(x[1]) + ' за шкалою 100–200' : 'не складено'}`))))],
+      [btn('main', 'Почати тест', () => { const q = Q.exam(Math.random); st.ex = { q, a: q.map(emptyAnswer), i: 0, end: Date.now() + 36e5 }; save(); screens.exam(); }), st.exr && btn('quiet', 'Розбір останнього тесту', () => go('result'))]);
+    const e = st.ex, q = e.q[e.i], a = e.a[e.i], last = e.i === e.q.length - 1;
+    show([examTop(btn('back', '← Вийти', () => go('home')), `${e.i + 1} із ${e.q.length}`), h('div.bar', null, h('i', { style: `width:${(e.i + 1) / e.q.length * 100}%` }))],
+      [heading(q, a, true), board(q, a, () => { save(); screens.exam(true); })],
+      [btn('main', last ? 'До списку завдань' : filled(q, a) ? 'Далі' : 'Пропустити', () => { if (last) return go('tasks'); e.i++; save(); screens.exam(); }), btn('quiet', 'Усі завдання і завершення', () => go('tasks'))], stay === true);
+  };
+  screens.tasks = () => {
+    if (!st.ex) return go('exam');
+    if (Date.now() >= st.ex.end) return endExam();
+    const e = st.ex, ready = (q, i) => filled(q, e.a[i]) >= (MANY[q.type] || 1), left = e.q.filter((q, i) => !ready(q, i)).length;
+    show(examTop(btn('back', '← До завдань', () => go('exam')), ''), [title('Усі завдання'), say(left ? `Без повної відповіді: ${left}. Торкнись номера, щоб повернутися.` : 'На всі завдання є відповідь. Можна завершувати.'),
+      h('div.grid', null, e.q.map((q, i) => btn(ready(q, i) ? 'set' : 'un', String(i + 1), () => { e.i = i; save(); go('exam'); }, { 'aria-label': `Завдання ${i + 1}: ${ready(q, i) ? 'відповідь є' : 'без повної відповіді'}` })))],
+      btn('main', 'Завершити тест', function () { if (left && !this.sure) { this.sure = true; this.textContent = `Завершити без ${fmt(left, 'відповіді', 'відповідей', 'відповідей')}?`; return; } endExam(); }));
+  };
+  function endExam() {
+    clearInterval(tick); const e = st.ex; if (!e) return;
+    const raw = e.q.reduce((s, q, i) => s + Q.points(q, e.a[i]), 0);
+    e.q.forEach((q, i) => results(q, e.a[i]).forEach(([id, res]) => { if (res === 'bad' && st.p[id]) st.p[id].d = Math.min(st.p[id].d, today() + 1); }));   // помилки з уже вивченого прийдуть завтра
+    st.exams.push([today(), raw]); st.exr = { q: e.q, a: e.a, raw }; st.ex = null; save(); go('result');
+  }
+  screens.result = () => {
+    const e = st.exr; if (!e) return go('exam');
+    const sc = Q.scale(e.raw), sum = k => e.q.reduce((s, q, i) => q.part === k ? [s[0] + Q.points(q, e.a[i]), s[1] + Q.worth(q)] : s, [0, 0]), bad = e.q.findIndex((q, i) => Q.points(q, e.a[i]) < Q.worth(q));
+    show(backTo('home'), [title(sc ? 'Тест складено' : 'Цього разу не складено'), say(bad < 0 ? 'Жодної помилки.' : 'Тисни «Розібрати помилки», щоб побачити правильні відповіді.'),
+      h('div.today', null, h('div', null, h('b', null, String(e.raw)), h('span', null, 'балів із 54')), h('div', null, h('b', null, sc ? String(sc) : '–'), h('span', null, sc ? 'за шкалою 100–200' : 'треба щонайменше 9 балів'))),
+      h('ul.plain', null, [1, 2, 3, 4].map(k => h('li', null, `${cap(PARTS[k])}: ${sum(k)[0]} із ${sum(k)[1]}`))),
+      h('section.block', null, h('h2', null, 'Завдання'), h('div.grid', null, e.q.map((q, i) => { const p = Q.points(q, e.a[i]), w = Q.worth(q); return btn(p === w ? 'ok' : p ? 'part' : 'no', [String(i + 1), h('small', null, w > 1 ? `${p}/${w}` : p ? '✓' : '✗')], () => { look1 = i; go('review'); }, { 'aria-label': `Завдання ${i + 1}: ${p} із ${w}` }); })), h('p', null, 'Бал за шкалою пораховано за таблицею НМТ 2026 року, це лише орієнтир.'))],
+      btn('main', bad < 0 ? 'На головну' : 'Розібрати помилки', () => { if (bad < 0) return go('home'); look1 = bad; go('review'); }));
+  };
+  screens.review = () => {
+    const e = st.exr; if (!e) return go('exam');
+    const q = e.q[look1], a = e.a[look1], p = Q.points(q, a), w = Q.worth(q), f = BY[q.id], next = e.q.findIndex((x, i) => i > look1 && Q.points(x, e.a[i]) < Q.worth(x));
+    show(backTo('result', 'Результат'), [h('p.verdict.' + (p === w ? 'good' : p ? 'warn' : 'bad'), { tabIndex: -1 }, `Завдання ${look1 + 1}: ${p} із ${w}`), review(q, a), q.type === 'one' && f.why && h('section.block', null, h('h2', null, 'Чому це важливо'), h('p', null, f.why)), q.type === 'one' && source(f),
+      btn('quiet', 'Повідомити про помилку', () => { reportOn = f; reportQ = q; go('report'); })],
+      btn('main', next < 0 ? 'До результату' : 'Наступна помилка', () => { if (next < 0) return go('result'); look1 = next; screens.review(); }));
+  };
+  screens.credits = () => show(backTo('settings', 'Налаштування'), [title('Джерела зображень'), say('Торкнись рядка, щоб відкрити сторінку файла.'), h('p.src', null, 'Зображення взято з Вікісховища й української Вікіпедії, зменшено, деякі обрізано. Ліцензії CC BY та CC BY-SA дозволяють використання із зазначенням автора.'),
+    h('ul.plain', null, F.filter(f => f.img).map(f => h('li', null, h('a.cr', { href: f.img[2], target: '_blank', rel: 'noopener' }, cap(f.name)), h('span.src', null, ' ' + credit(f).replace('Зображення: ', '')))))], btn('main', 'Готово', () => go('settings')));
 
   /* ---------- Моя хронологія ---------- */
   let chronoAll = true, openRows = new Set(), allOpen = false;
@@ -247,7 +324,7 @@
   /* ---------- налаштування ---------- */
   screens.settings = () => show(backTo('home'), [title('Налаштування'), say('Обери вигляд або потрібний пункт.'),
     h('section.block', null, h('h2', null, 'Вигляд'), h('div.seg', { role: 'group', 'aria-label': 'Вигляд' }, [['dark', 'Темний'], ['light', 'Світлий']].map(x => btn('', x[1], () => { setLook(x[0]); screens.settings(); }, { 'aria-pressed': String(look() === x[0]) })))),
-    h('nav.links', null, [['export', 'Зберегти прогрес кодом'], ['import', 'Ввести код з іншого телефона'], ['how', 'Як це працює'], ['report', 'Повідомити про помилку']].map(x => btn('', h('b', null, x[1]), () => { reportOn = reportQ = null; go(x[0]); }))),
+    h('nav.links', null, [['export', 'Зберегти прогрес кодом'], ['import', 'Ввести код з іншого телефона'], ['how', 'Як це працює'], ['report', 'Повідомити про помилку'], ['credits', 'Джерела зображень']].map(x => btn('', h('b', null, x[1]), () => { reportOn = reportQ = null; go(x[0]); }))),
     h('section.block', null, h('h2', null, 'Додай тренажер на екран телефона'), h('p', null, 'iPhone: у Safari тисни «Поділитися», потім «На екран “Додому”». Android: у Chrome відкрий меню ⋮ і тисни «Додати на головний екран».'), h('p', null, 'Прогрес зберігається лише на цьому телефоні. Якщо тиждень не відкривати тренажер, Safari може його стерти. Тому додай тренажер на екран і час від часу зберігай код.')),
     !canSave && h('p.note.warn', null, 'Цей браузер не зберігає прогрес.')], btn('main', 'Готово', () => go('home')));
 
@@ -291,7 +368,7 @@
     a.spellcheck = false;
     let got = null;
     const b = btn('main', 'Перевірити код', () => {
-      if (got) { st = Object.assign(blank(), { seen: true, p: got.p, first: got.first }); save(); return go('home'); }
+      if (got) { st = Object.assign(blank(), { seen: true, p: got.p, first: got.first, exams: st.exams }); save(); return go('home'); }
       got = decode(a.value); const mine = Object.keys(st.p).length;
       if (!got) return msg.replaceChildren(h('p.note.bad', null, 'Код неповний або з помилкою. Скопіюй його ще раз повністю, від NMT1 до кінця.'));
       msg.replaceChildren(h('p.note.warn', null, `У коді ${nFacts(Object.keys(got.p).length)}.` + (mine ? ` Прогрес на цьому телефоні (${nFacts(mine)}) буде замінено.` : ''))); b.textContent = 'Перенести прогрес';
@@ -307,16 +384,18 @@
     const list = q && (q.options || q.items || q.right);
     const text = () => ['Тренажер НМТ: помилка', f && `Факт ${f.id}: ${f.name}${f.when ? ' (' + f.when + ')' : ''}`, q && `Завдання: ${q.label} ${q.prompt || ''}`, list && 'Варіанти: ' + list.map(o => o.t).join(' / '), 'Що не так: ' + (a.value.trim() || '(не написано)')].filter(Boolean).join('\n');
     const b = btn('main', 'Скопіювати повідомлення', () => { const tmp = h('textarea', { value: text(), style: 'position:fixed;top:0;opacity:0' }); document.body.append(tmp); copy(tmp, b, 'Скопійовано. Надішли вчителю').then(() => tmp.remove()); });
-    show(f && live ? backTo('lesson', 'До заняття') : backTo('settings', 'Налаштування'), [title('Повідомити про помилку'), say('Напиши, що не так, скопіюй повідомлення і надішли вчителю.'), f && h('p.note.warn', null, cap(f.name)), a], b);
+    show(f && live ? backTo('lesson', 'До заняття') : f && st.exr ? backTo('review', 'До завдання') : backTo('settings', 'Налаштування'), [title('Повідомити про помилку'), say('Напиши, що не так, скопіюй повідомлення і надішли вчителю.'), f && h('p.note.warn', null, cap(f.name)), a], b);
   };
 
   /* ---------- перехід між екранами ---------- */
   function render() {
     const name = st.seen ? location.hash.slice(1) || 'home' : 'how';
     if (name !== 'lesson' && name !== 'report') live = null;
+    if (name !== 'exam' && name !== 'tasks') clearInterval(tick);
     (Object.hasOwn(screens, name) ? screens[name] : screens.home)();
   }
   window.addEventListener('hashchange', render);
+  window.addEventListener('pics', () => { const n = location.hash.slice(1); if (n === 'exam' && st.ex) screens.exam(true); else if (n === 'review') render(); else if (n === 'lesson' && live && (live.step === 'card' || live.q.img)) lesson(true); });   // зображення завантажуються останніми
   render();
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || LOCAL)) navigator.serviceWorker.register('sw.js').catch(() => {});
   if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});

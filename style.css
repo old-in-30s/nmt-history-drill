@@ -94,6 +94,17 @@ button.opt:hover { border-color: var(--accent); } .opt strong { font-weight: 600
 .slots button { flex: 1; min-height: 44px; border-radius: 10px; border: 1px solid var(--line); background: none; font-weight: 600; color: var(--muted); padding: 0; }
 .slots button.set { background: var(--soft); color: var(--text); } .slots button.now { border: 2px solid var(--accent); color: var(--text); }
 
+/* зображення */
+.pic { margin: 8px 0 0; } .pic img { display: block; max-width: 100%; max-height: 32vh; width: auto; height: auto; border-radius: 12px; background: var(--surface); }
+.pic figcaption { font-size: 14px; line-height: 1.5; margin-top: 6px; } .pic figcaption a, .cr { color: var(--muted); text-underline-offset: 3px; } .cr { color: var(--text); }
+
+/* пробний тест */
+.opt.miss { border: 2px dashed var(--good); } .opt.miss em { color: var(--good); }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 10px; }
+.grid button { min-height: 54px; border-radius: 12px; border: 1px solid var(--line); background: none; font-weight: 600; line-height: 1.25; padding: 4px; } .grid small { display: block; font-size: 14px; font-weight: 400; }
+.grid .set { background: var(--soft); border-color: var(--accent); } .grid .un { color: var(--muted); border-style: dashed; }
+.grid .ok { background: var(--good-bg); color: var(--good); } .grid .part { background: var(--warn-bg); color: var(--warn); } .grid .no { background: var(--bad-bg); color: var(--bad); }
+
 /* хронологія */
 .chrono { display: grid; } .chrono h2 { padding: 26px 0 10px; color: var(--muted); font-size: 18px; }
 .chrono button { display: grid; grid-template-columns: 116px 1fr; gap: 16px; align-items: start; text-align: left; width: 100%; background: none; border: 0; border-top: 1px solid var(--line); padding: 13px 0; min-height: 56px; line-height: 1.5; }
