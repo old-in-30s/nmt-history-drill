@@ -247,8 +247,8 @@
 
   /* ---------- пробний НМТ ---------- */
   const PARTS = ['', 'одна відповідь', 'логічні пари', 'послідовність', 'три із семи'], PART = { one: 1, pairs: 2, seq: 3, three: 4 };
-  const TESTS = [['r26', 'НМТ 2026: справжній тест', 'завдання основної сесії, зі звіту УЦОЯО'], ['d26', 'НМТ 2026: демонстраційний варіант', 'офіційний зразок УЦОЯО'], ['mix', 'Тест із фактів тренажера', 'щоразу новий, не офіційний']];
-  const testName = k => (TESTS.find(t => t[0] === k) || TESTS[2])[1];
+  const TESTS = [['r26', 'НМТ 2026: справжній тест', 'завдання основної сесії, зі звіту УЦОЯО'], ['z26', 'НМТ 2026: другий справжній тест', 'ще один варіант завдань 2026 року'], ['d26', 'НМТ 2026: демонстраційний варіант', 'офіційний зразок УЦОЯО'], ['mix', 'Тест із фактів тренажера', 'щоразу новий, не офіційний']];
+  const testName = k => (TESTS.find(t => t[0] === k) || TESTS[TESTS.length - 1])[1];
   let chosen = null;
   // питання тесту: офіційні беремо з файла, складені з фактів збережено разом із відповідями
   const qs = e => e.test ? window.TESTS[e.test].q : e.q;
@@ -275,7 +275,7 @@
   screens.exam = stay => {
     if (st.ex && !need(st.ex, render)) return;
     if (st.ex && Date.now() >= st.ex.end) return endExam();
-    if (!chosen) chosen = (TESTS.find(t => !st.exams.some(x => (x[2] || 'mix') === t[0])) || TESTS[2])[0];
+    if (!chosen) chosen = (TESTS.find(t => !st.exams.some(x => (x[2] || 'mix') === t[0])) || TESTS[TESTS.length - 1])[0];
     if (!st.ex) return show(backTo('home'), [title('Пробний НМТ'), say('Обери тест, знайди спокійну годину і тисни «Почати тест».'),
       h('div.options', { role: 'group', 'aria-label': 'Тести' }, TESTS.map(t => { const done = st.exams.filter(x => (x[2] || 'mix') === t[0]).map(x => x[1]); return btn('opt' + (chosen === t[0] ? '.picked' : ''), [h('strong', null, t[1]), h('small', null, cap(t[2]) + (done.length ? `. Твій результат: ${Math.max(...done)} із 54` : ''))], () => { chosen = t[0]; screens.exam(true); }, { 'aria-pressed': String(chosen === t[0]) }); })),
       h('ul.plain', null, ['30 завдань, 60 хвилин, найбільше 54 бали.', 'Підказок немає, розбір буде після завершення.', 'Завдання можна пропускати й повертатися до них.'].map(x => h('li', null, x))),
