@@ -1,6 +1,6 @@
 // Цей файл створює інструменти/тренажер/build.py. Зберігає тренажер на пристрої, щоб він відкривався без мережі.
-const CACHE = 'nmt-5de3d49c17';
-const FILES = ["./", "index.html", "style.css", "data.js", "questions.js", "schedule.js", "app.js", "img.js", "manifest.webmanifest", "icon-192.png", "icon-512.png", "apple-touch-icon.png", "IBMPlexSans-Regular.ttf", "IBMPlexSans-SemiBold.ttf", "IBMPlexSans-Bold.ttf"];
+const CACHE = 'nmt-1f1677c59d';
+const FILES = ["./", "index.html", "style.css", "data.js", "questions.js", "schedule.js", "app.js", "img.js", "manifest.webmanifest", "sova-192.png", "sova-512.png", "sova-apple.png", "IBMPlexSans-Regular.ttf", "IBMPlexSans-SemiBold.ttf", "IBMPlexSans-Bold.ttf"];
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
