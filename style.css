@@ -3,16 +3,16 @@
 @font-face { font-family: "IBM Plex Sans"; font-weight: 700; font-display: swap; src: url(IBMPlexSans-Bold.ttf) format("truetype"); }
 
 :root[data-theme="dark"] {
-  color-scheme: dark;
-  --bg: #1d1916; --surface: #26211d; --text: #efe6da; --muted: #b0a395; --line: #3a322b;
-  --accent: #e2a35c; --soft: #3a2c1c; --on: #1d1916;
-  --good: #7fcf9d; --good-bg: #1d3527; --warn: #eab95c; --warn-bg: #3a2f17; --bad: #f08c8c; --bad-bg: #3d2020;
+ color-scheme: dark;
+ --bg: #1d1916; --surface: #26211d; --text: #efe6da; --muted: #b0a395; --line: #3a322b;
+ --accent: #e2a35c; --soft: #3a2c1c; --on: #1d1916;
+ --good: #7fcf9d; --good-bg: #1d3527; --warn: #eab95c; --warn-bg: #3a2f17; --bad: #f08c8c; --bad-bg: #3d2020;
 }
 :root[data-theme="light"] {
-  color-scheme: light;
-  --bg: #f4efe7; --surface: #fbf8f3; --text: #2f2823; --muted: #6e635a; --line: #e2d9cc;
-  --accent: #a0601d; --soft: #f3e4cf; --on: #ffffff;
-  --good: #256b43; --good-bg: #e2f1e7; --warn: #8a5a00; --warn-bg: #f8ecd2; --bad: #a33232; --bad-bg: #f7e2e2;
+ color-scheme: light;
+ --bg: #f4efe7; --surface: #fbf8f3; --text: #2f2823; --muted: #6e635a; --line: #e2d9cc;
+ --accent: #a0601d; --soft: #f3e4cf; --on: #ffffff;
+ --good: #256b43; --good-bg: #e2f1e7; --warn: #8a5a00; --warn-bg: #f8ecd2; --bad: #a33232; --bad-bg: #f7e2e2;
 }
 * { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; background: var(--bg); }
@@ -26,24 +26,24 @@ h1 { font-size: 30px; line-height: 1.25; font-weight: 700; text-wrap: balance; }
 h2 { font-size: 20px; line-height: 1.4; font-weight: 600; }
 
 .screen { max-width: 620px; min-height: 100vh; min-height: 100dvh; margin: 0 auto; display: flex; flex-direction: column;
-  padding: calc(16px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) 0 calc(20px + env(safe-area-inset-left)); }
+ padding: calc(16px + env(safe-area-inset-top)) calc(20px + env(safe-area-inset-right)) 0 calc(20px + env(safe-area-inset-left)); }
 .body { flex: 1; display: flex; flex-direction: column; gap: 22px; padding: 14px 0 30px; }
 .foot { position: sticky; bottom: 0; background: var(--bg); padding: 12px 0 calc(16px + env(safe-area-inset-bottom)); display: grid; gap: 4px; }
 .foot::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 24px; background: linear-gradient(to top, var(--bg), transparent); pointer-events: none; }
 
 .top { display: flex; align-items: center; gap: 14px; min-height: 44px; }
 .back { background: none; border: 0; color: var(--muted); padding: 8px 12px 8px 0; min-height: 44px; }
-.back:hover { color: var(--text); }
+
 .count { color: var(--muted); margin-left: auto; font-variant-numeric: tabular-nums; }
 .bar { height: 5px; border-radius: 3px; background: var(--line); overflow: hidden; }
 .bar i { display: block; height: 100%; background: var(--accent); border-radius: 3px; }
 
 .say { color: var(--muted); }
 .main { width: 100%; min-height: 58px; border: 0; border-radius: 14px; background: var(--accent); color: var(--on); font-weight: 600; font-size: 19px; padding: 12px 20px; line-height: 1.35; }
-.main:hover { filter: brightness(1.07); } .main:active { transform: translateY(1px); }
+.main:active { transform: translateY(1px); }
 .main:disabled { background: var(--line); color: var(--muted); cursor: default; filter: none; transform: none; }
 .quiet { width: 100%; min-height: 44px; border: 0; background: none; color: var(--muted); padding: 6px; font-size: 17px; text-decoration: underline; text-underline-offset: 5px; line-height: 1.4; }
-.quiet:hover { color: var(--text); }
+
 
 /* інструкція */
 .steps { list-style: none; margin: 0; padding: 0; counter-reset: s; display: grid; gap: 26px; }
@@ -58,7 +58,7 @@ h2 { font-size: 20px; line-height: 1.4; font-weight: 600; }
 .today span { color: var(--muted); line-height: 1.4; display: block; }
 .links { display: grid; border-top: 1px solid var(--line); }
 .links button { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 14px 0; min-height: 56px; line-height: 1.45; }
-.links button:hover b { color: var(--accent); } .links b { font-weight: 600; }
+.links b { font-weight: 600; }
 .links span { color: var(--muted); font-size: 16px; text-align: right; }
 .weave { display: grid; grid-template-columns: repeat(32, 1fr); gap: 3px; height: 40px; width: 100%; }
 .strip { gap: 8px; } .strip p { font-size: 16px; }
@@ -76,7 +76,7 @@ h2 { font-size: 20px; line-height: 1.4; font-weight: 600; }
 .ask h1 { font-size: 26px; line-height: 1.35; } .ask.long h1 { font-size: 22px; line-height: 1.5; font-weight: 600; text-wrap: wrap; } .ask.date h1 { font-size: 32px; color: var(--accent); }
 .options { display: grid; gap: 12px; }
 .opt { width: 100%; text-align: left; background: var(--surface); border: 1px solid var(--line); border-radius: 14px; padding: 14px 18px; min-height: 58px; line-height: 1.5; }
-button.opt:hover { border-color: var(--accent); } .opt strong { font-weight: 600; display: block; }
+.opt strong { font-weight: 600; display: block; }
 .opt em { font-style: normal; font-weight: 600; font-size: 16px; display: block; }
 .opt small { display: block; font-size: 16px; line-height: 1.55; color: var(--muted); margin-top: 4px; }
 .opt.good { background: var(--good-bg); border-color: var(--good); } .opt.good em { color: var(--good); }
@@ -98,6 +98,7 @@ button.opt:hover { border-color: var(--accent); } .opt strong { font-weight: 600
 .pic { margin: 8px 0 0; } .pic img { display: block; max-width: 100%; max-height: 32vh; width: auto; height: auto; border-radius: 12px; background: var(--surface); }
 .pic figcaption { font-size: 14px; line-height: 1.5; margin-top: 6px; } .pic figcaption a, .cr { color: var(--muted); text-underline-offset: 3px; } .cr { color: var(--text); }
 
+.two { display: flex; gap: 8px; } .two .quiet { flex: 1; }
 /* офіційні завдання */
 .off { gap: 14px; } .off p:not(.tag) { line-height: 1.6; } .off blockquote { margin: 0; border-left: 3px solid var(--accent); padding-left: 16px; line-height: 1.6; }
 .ti { display: block; width: 100%; height: auto; border-radius: 10px; background: #fff; } .ti + span { display: block; margin-top: 10px; } .opt em + .ti { margin-top: 8px; }
@@ -123,7 +124,7 @@ button.opt:hover { border-color: var(--accent); } .opt strong { font-weight: 600
 /* карта тем */
 .themes { display: grid; border-top: 1px solid var(--line); }
 .themes button { display: grid; grid-template-columns: 34px 1fr; gap: 7px 8px; text-align: left; background: none; border: 0; border-bottom: 1px solid var(--line); padding: 15px 0; line-height: 1.45; }
-.themes button:hover .t { color: var(--accent); } .themes .n { color: var(--accent); font-weight: 700; } .themes .t { font-weight: 600; }
+.themes .n { color: var(--accent); font-weight: 700; } .themes .t { font-weight: 600; }
 .themes .bar, .themes small { grid-column: 2; } .themes small { color: var(--muted); font-size: 16px; }
 .facts { display: grid; } .facts h2 { padding: 10px 0 8px; } .facts div { border-top: 1px solid var(--line); padding: 13px 0; line-height: 1.5; }
 .facts strong { font-weight: 600; } .facts p { color: var(--muted); font-size: 17px; line-height: 1.55; } .facts p.st { font-size: 16px; color: var(--good); } .facts p.st.w { color: var(--warn); }
@@ -136,3 +137,13 @@ textarea.code { font-size: 16px; word-break: break-all; }
 .note { border-radius: 12px; padding: 14px 16px; line-height: 1.55; } .note.bad { background: var(--bad-bg); color: var(--bad); } .note.warn { background: var(--warn-bg); color: var(--warn); }
 .plain { margin: 10px 0 0; padding: 0; list-style: none; } .plain li { border-top: 1px solid var(--line); padding: 12px 0; line-height: 1.5; } .plain li:last-child { border-bottom: 1px solid var(--line); }
 @media (max-width: 345px) { .chrono button { grid-template-columns: 92px 1fr; gap: 12px; } }
+
+/* підсвітка під мишею: лише там, де є миша (на телефоні вона «залипала» після дотику) */
+@media (hover: hover) {
+  .back:hover { color: var(--text); }
+  .main:hover { filter: brightness(1.07); }
+  .quiet:hover { color: var(--text); }
+  .links button:hover b { color: var(--accent); }
+  button.opt:hover { border-color: var(--accent); }
+  .themes button:hover .t { color: var(--accent); }
+}
