@@ -1,6 +1,6 @@
 {
-  "name": "Тренажер НМТ: історія України",
-  "short_name": "Історія НМТ",
+  "name": "NMT History Drill",
+  "short_name": "NMT Drill",
   "description": "Щоденна підготовка до НМТ з історії України",
   "lang": "uk",
   "start_url": "./",

@@ -150,3 +150,4 @@ textarea.code { font-size: 16px; word-break: break-all; }
 input.typein { width: 100%; font: inherit; font-size: 22px; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-top: 6px; }
 input.typein::placeholder { color: var(--muted); opacity: 1; font-size: 18px; }
 input.typein:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
+.sign { margin: 32px 0 0; font-size: 13px; color: var(--muted); text-align: center; }

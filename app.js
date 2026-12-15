@@ -50,7 +50,7 @@
   const title = t => h('h1', { tabIndex: -1 }, t);
   function show(top, body, foot, stay) {    // stay: той самий екран, не прокручувати
     const y = window.scrollY;
-    root.replaceChildren(h('main.screen', null, top, h('div.body', null, body), foot && h('div.foot', null, foot)));
+    root.replaceChildren(h('main.screen', null, top, h('div.body', null, body, h('p.sign', null, 'NMT History Drill by old_in_30s')), foot && h('div.foot', null, foot)));
     if (stay) return window.scrollTo(0, y);
     window.scrollTo(0, 0); const t = root.querySelector('[tabindex="-1"]'); if (t) t.focus({ preventScroll: true });
   }
@@ -81,7 +81,7 @@
     const s = stat(F), pl = planNow(), open = unfinished(), nothing = !open && !pl.rep.length && !pl.fresh.length;
     const links = h('nav.links', { 'aria-label': 'Розділи' },
       [['chrono', 'Моя хронологія', `${Q.DATES.length} дат`], ['map', 'Мої теми', `32 теми, ${s.all} фактів`], ['exam', 'Пробний НМТ', st.ex ? 'тест триває' : st.exams.length ? `найкращий: ${Math.max(...st.exams.map(x => x[1]))} із 54` : '30 завдань'], ['settings', 'Налаштування', '']].map(l => btn('', [h('b', null, l[1]), h('span', null, l[2])], () => go(l[0]))));
-    const head = h('div.top', null, h('span.say', null, 'НМТ · історія України'));
+    const head = h('div.top', null, h('span.say', null, 'NMT History Drill'));
     const warn = !canSave && h('p.note.warn', null, 'Цей браузер не зберігає прогрес. Відкрий тренажер у звичайному вікні, не в приватному.');
     if ((st.done[today()] && !open) || nothing) {
       const n = nextDays()[0];
