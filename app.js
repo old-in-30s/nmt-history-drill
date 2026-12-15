@@ -112,7 +112,9 @@
   }
   function makeQuestion() {
     const p = st.p[live.f.id];
-    live.q = Q.make(live.f, p ? p.n : 0, x => started(x) || x.id === live.f.id, live.item.k === 'again');
+    const k = live.item.k, late = [3, 4, 5].includes(new Date().getMonth());   // квітень-червень: більше вигляду НМТ
+    const typed = k === 'rep' && !!p && p.s >= 1 && !(late && p.n % 2);            // після першого успіху - пишемо відповідь самі
+    live.q = Q.make(live.f, p ? p.n : 0, x => started(x) || x.id === live.f.id, k === 'again' || k === 'soon', typed);
     live.step = live.q.type === 'one' ? 'recall' : live.q.type;
     Object.assign(live, emptyAnswer());
   }
@@ -132,6 +134,7 @@
       if (res === 'bad') { s.back = s.back || {}; s.back[id] = (s.back[id] || 0) + 1; if (s.back[id] <= 2) { S.comeBack(s.q, s.i, id); if (id === main) live.returns = true; } if (!s.bad.includes(id)) s.bad.push(id); }
     }
     live.before = before;
+    if (live.item.k === 'new' && live.good && !s.q.slice(s.i).some(x => x.id === main)) s.q.splice(Math.min(s.q.length, s.i + SOON), 0, { id: main, k: 'soon' });   // ще раз за кілька хвилин
     if (live.good) s.ok++;
     if (s.i >= s.q.length) st.done[day] = 1;
     save();
@@ -141,8 +144,8 @@
     st.ses.ok--; live.guess = true; save(); lesson(); 
   }
   /* ---------- дошка відповідей і розбір: спільні для заняття і пробного тесту ---------- */
-  const MANY = { seq: 4, pairs: 4, three: 3 };            // скільки відповідей треба дати
-  const emptyAnswer = () => ({ pick: null, order: [], pairs: {}, at: 0, set: [] });
+  const MANY = { seq: 4, pairs: 4, three: 3 }, SOON = 10;   // SOON: через скільки запитань ще раз спитати новий факт            // скільки відповідей треба дати
+  const emptyAnswer = () => ({ pick: null, order: [], pairs: {}, at: 0, set: [], typed: '' });
   const filled = (q, a) => q.type === 'one' ? +(a.pick != null) : q.type === 'seq' ? a.order.length : q.type === 'three' ? a.set.length : Object.keys(a.pairs).length;
   const credit = f => `Зображення: ${f.img[0] || 'автора не вказано'}, ${f.img[1] === 'Public domain' ? 'суспільне надбання' : f.img[1]}`;
   function pic(f, alt, withCredit) {
@@ -188,6 +191,13 @@
     return q.left.map(x => [x.id, a.pairs[x.id] === x.id ? 'ok' : 'bad']);
   }
   function review(q, a) {
+    if (q.type === 'type') {
+      const mine = (a.typed || '').trim(), good = mine && Q.judge(q, mine) === 'ok', exact = good && mine.toLowerCase() === String(q.answer).toLowerCase();
+      return [heading(q, a, false, true), h('div.options', null,
+        h('div.opt.good', null, h('em', null, '✓ Правильна відповідь'), h('strong', null, cap(q.answer)), q.note !== q.prompt && h('small', null, q.note)),
+        !good && h('div.opt.bad', null, h('em', null, mine ? '✗ Твоя відповідь' : "✗ Ти не згадав"), mine && h('strong', null, mine)),
+        good && !exact && q.input === 'name' && h('p.src', null, 'Твоя відповідь: ' + mine + '. Зараховано; пишеться так, як вище.'))];
+    }
     if (q.type === 'one') return [heading(q, a, false, true), h('div.options', null, q.options.map((o, i) => { const mine = i === a.pick; return h('div.opt' + (o.ok ? '.good' : mine ? '.bad' : ''), null, (o.ok || mine) && h('em', null, o.ok ? '✓ Правильна відповідь' : '✗ Твоя відповідь'), q.test ? inner(q, o) : h('strong', null, o.t), !q.test && h('small', null, o.note)); }))];
     if (q.type === 'three') return [heading(q, a), h('div.options', null, q.options.map(o => { const mine = a.set.includes(o.id); return h('div.opt' + (o.ok ? mine ? '.good' : '.miss' : mine ? '.bad' : ''), null, (o.ok || mine) && h('em', null, o.ok ? mine ? '✓ Правильно' : '✓ Правильна, але не обрана' : '✗ Твоя відповідь'), q.test ? inner(q, o) : h('strong', null, o.t), !q.test && h('small', null, o.note)); }))];
     if (q.type === 'seq') return [q.test && heading(q, a, false), h('p.tag', null, 'Правильний порядок'), h('div.options', null, q.right.map((id, i) => {
@@ -215,6 +225,14 @@
     if (step === 'recall') return show(top, [askBox(true), say('Спробуй згадати відповідь без підказок.')], btn('main', 'Показати варіанти', () => { live.step = 'choose'; lesson(); }));
     if (step === 'choose') return show(top, [askBox(true), say('Торкнись правильного варіанта.'), h('div.options', null, q.options.map(o => btn('opt', o.t, () => { live.pick = q.options.indexOf(o); record([[f.id, o.ok ? 'ok' : 'bad']]); lesson(); })))]);
 
+    if (step === 'type') {
+      const year = q.input === 'year', inp = h('input.typein', { type: 'text', value: live.typed, inputMode: year ? 'numeric' : 'text', enterKeyHint: 'done', autocomplete: 'off', autocapitalize: 'words', spellcheck: false,
+        'aria-label': year ? 'Рік' : "Ім'я", placeholder: year ? 'Рік' : "Ім'я або прізвище", oninput: e => { live.typed = e.target.value; ok.disabled = !live.typed.trim(); }, onkeydown: e => { if (e.key === 'Enter' && live.typed.trim()) send(); } });
+      const send = () => { record([[f.id, Q.judge(q, live.typed)]]); lesson(); };
+      const ok = btn('main', 'Перевірити', send, { disabled: !live.typed.trim() });
+      show(top, [askBox(true), say(q.hint), inp], [ok, btn('quiet', "Не пам'ятаю", () => { live.typed = ''; record([[f.id, 'bad']]); lesson(); })], stay);
+      return inp.focus();
+    }
     const check = () => { const rs = results(q, live); rs.sort((a, b) => (b[0] === f.id) - (a[0] === f.id)); record(rs); lesson(); };
     if (MANY[step]) {
       const n = filled(q, live), need = MANY[step];
@@ -227,7 +245,7 @@
     const body = review(q, live, f);
     show(top, [verdict, !good && say(live.returns ? 'Запитаю про це ще раз сьогодні й завтра.' : 'Запитаю про це ще раз завтра.'), body, f.why && h('section.block', null, h('h2', null, 'Чому це важливо'), h('p', null, f.why)), source(f),
       btn('quiet', 'Повідомити про помилку', () => { reportOn = f; reportQ = q; go('report'); })],
-      [btn('main', 'Далі', nextItem), good && !live.guess && live.item.k !== 'again' && btn('quiet', 'Насправді це було навмання', guessed)], stay);
+      [btn('main', 'Далі', nextItem), good && !live.guess && live.item.k !== 'again' && q.type !== 'type' && btn('quiet', 'Насправді це було навмання', guessed)], stay);
   }
   screens.lesson = () => lesson();
 

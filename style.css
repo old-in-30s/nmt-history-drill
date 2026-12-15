@@ -147,3 +147,6 @@ textarea.code { font-size: 16px; word-break: break-all; }
   button.opt:hover { border-color: var(--accent); }
   .themes button:hover .t { color: var(--accent); }
 }
+input.typein { width: 100%; font: inherit; font-size: 22px; color: inherit; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; margin-top: 6px; }
+input.typein::placeholder { color: var(--muted); opacity: 1; font-size: 18px; }
+input.typein:focus { outline: 2px solid var(--accent); outline-offset: 1px; }

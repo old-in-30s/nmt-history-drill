@@ -2,7 +2,7 @@
 (function (root) {
   const GAPS = [1, 3, 7, 16, 35, 60];      // днів до наступного разу: після 0, 1, 2, 3... успіхів
   const LEARNED = 3;                       // успіхів у різні дні, щоб факт став засвоєним
-  const MAX_REPEAT = 48, MAX_NEW = 15, MIN_NEW = 6, SECONDS = 25 * 60, T_REPEAT = 20, T_NEW = 50;
+  const MAX_REPEAT = 48, MAX_NEW = 15, MIN_NEW = 6, SECONDS = 25 * 60, T_REPEAT = 20, T_NEW = 70;   // нове: картка, запитання і ще одне за кілька хвилин
   const ORDER = ['date', 'person', 'term', 'monument'], CHUNK = { date: 3, person: 3, term: 3, monument: 2 };
 
   const dayOf = d => Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 864e5);

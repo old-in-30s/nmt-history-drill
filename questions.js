@@ -228,11 +228,57 @@
   /* Наступне запитання про факт. turn - скільки разів його вже питали, known(x) - чи учень уже бачив факт x.
      Послідовність і пари складаємо лише з баченого: інакше учень вгадував би.
      Сюди ж пізніше додаються складені вручну завдання (D.tasks) і зображення. */
-  function make(f, turn, known, simple) {   // simple: повернення після помилки, лише одна відповідь із чотирьох
+  function make(f, turn, known, simple, typed) {   // simple: лише одна відповідь із чотирьох; typed: де можна, учень пише відповідь сам
     const r = Math.random, l = formsOf(f).filter(x => !simple || !['seq', 'pair', 'three'].includes(x));
-    for (let i = 0; i < l.length; i++) { const q = FORMS[l[(turn + i) % l.length]](f, r, known); if (q) return q; }
+    for (let i = 0; i < l.length; i++) {
+      const form = l[(turn + i) % l.length], t = typed && TYPED[form] && TYPED[form](f);
+      const q = t || FORMS[form](f, r, known); if (q) return q;
+    }
     return null;
   }
+
+  /* ---- власна відповідь: рік цифрами або ім'я. Це справжнє пригадування: варіантів немає. ---- */
+  const norm = s => s.toLowerCase().replace(/ё/g, 'е').replace(/ґ/g, 'г').replace(/[i]/g, 'і').replace(/[ʼ'’`]/g, '').replace(/["«»().,!?–—-]/g, ' ').replace(/\s+/g, ' ').trim();
+  function yearOf(f) {                     // рік, якщо в даті він один: «1648», «22 червня 1941»; не для проміжків і давнини
+    const m = String(f.when).match(/\d{3,4}/g);
+    return m && m.length === 1 && !/н\. е\.|ст\.|тис/.test(f.when) ? m[0] : null;
+  }
+  const PEOPLE = F.filter(f => f.kind === 'person'), WORDS = {};
+  const mainName = f => f.name.replace(/\s*\(.*?\)/g, '');
+  PEOPLE.forEach(f => new Set(norm(mainName(f)).split(' ')).forEach(w => { WORDS[w] = (WORDS[w] || 0) + 1; }));
+  function namesOf(f) {                     // що зарахувати: повне ім'я, слово, яке є лише в цієї особи, варіант у дужках
+    if (/,| і /.test(f.name)) return null;
+    const main = norm(mainName(f)), alt = (f.name.match(/\((.*?)\)/) || [])[1], out = new Set([main]);
+    main.split(' ').filter(w => w.length > 2 && WORDS[w] === 1 && !/(ович|евич|івна)$/.test(w) || main.split(' ').length === 1).forEach(w => out.add(w));
+    if (alt) { const a = norm(alt); out.add(a); out.add(a.split(' ').pop()); out.add(main.split(' ').pop() + ' ' + a); out.add(norm(f.name)); }
+    return { accept: [...out], full: main.includes(' ') && [...out].every(x => x.includes(' ')) };
+  }
+  function lev(a, b) {
+    const d = Array.from({ length: b.length + 1 }, (_, i) => i);
+    for (let i = 1; i <= a.length; i++) { let prev = d[0]; d[0] = i; for (let j = 1; j <= b.length; j++) { const t = d[j]; d[j] = Math.min(d[j] + 1, d[j - 1] + 1, prev + (a[i - 1] === b[j - 1] ? 0 : 1)); prev = t; } }
+    return d[b.length];
+  }
+  function judge(q, text) {                 // 'ok' | 'bad'
+    if (q.input === 'year') return (text.match(/\d+/) || [])[0] === q.year ? 'ok' : 'bad';
+    const t = norm(text); if (!t) return 'bad';
+    if (q.accept.includes(t)) return 'ok';
+    const near = x => lev(t, x) <= (x.length >= 10 ? 2 : x.length >= 5 ? 1 : 0);
+    if (!q.accept.some(near)) return 'bad';
+    return OTHERS().some(([id, x]) => id !== q.id && (x === t || near(x))) ? 'bad' : 'ok';   // описку прощаємо, лише якщо вона не схожа на іншу особу
+  }
+  let others = null;
+  const OTHERS = () => others || (others = PEOPLE.flatMap(f => { const n = namesOf(f); return n ? n.accept.map(x => [f.id, x]) : [[f.id, norm(mainName(f))]]; }));
+  function typedName(f, form, label, prompt, img) {
+    const n = namesOf(f); if (!n) return null;
+    return { type: 'type', input: 'name', form, id: f.id, label, prompt, img, answer: f.name, note: cap(f.text), accept: n.accept,
+      hint: n.full ? "Напиши ім'я та прізвище." : "Напиши ім'я або прізвище." };
+  }
+  const TYPED = {
+    when: f => { const y = !f.dates && yearOf(f); return y && { type: 'type', input: 'year', form: 'when', id: f.id, label: 'У якому році це сталося?', prompt: cap(nameOf(f)), answer: f.when, year: y, note: cap(f.text), hint: 'Напиши рік цифрами.' }; },
+    who: f => typedName(f, 'who', 'Про кого йдеться?', cap(descOf(f))),
+    bio: f => typedName(f, 'bio', 'Упізнай за біографією', f.why),
+    face: f => hasImg(f) ? typedName(f, 'face', 'Портрет', 'Хто це?', f.id) : null,
+  };
   /* Пробний тест за будовою НМТ: 20 + 4 + 3 + 3 завдання, 54 бали. Складений із фактів тренажера, не офіційний. */
   function exam(r) {
     const used = new Set(), per = {}, out = [];
@@ -270,5 +316,5 @@
   const worth = q => ({ one: 1, pairs: 4, seq: 3, three: 3 })[q.type];
   const SCALE = [100, 105, 110, 115, 120, 125, 130, 132, 134, 136, 138, 140, 141, 142, 143, 144, 145, 146, 147, 148, 149, 150, 151, 152, 154, 156, 158, 160, 163, 166, 168, 169, 170, 172, 173, 175, 177, 179, 181, 183, 185, 188, 191, 194, 197, 200];
   const scale = n => n < 9 ? null : SCALE[n - 9];   // 9 балів - 100, 54 - 200; менше 9 - не складено
-  root.Q = { exam, points, worth, scale, hasImg, dot, BY, FORMS, DATES, formsOf, make, cap, nameOf, descOf, compatible, share, apart, shuffle };
+  root.Q = { TYPED, judge, namesOf, yearOf, exam, points, worth, scale, hasImg, dot, BY, FORMS, DATES, formsOf, make, cap, nameOf, descOf, compatible, share, apart, shuffle };
 })(typeof window === 'undefined' ? this : window);
